@@ -49,7 +49,14 @@ ros2 launch exhand_read exhand.launch.py \
     port:=/dev/ttyUSB0 \
     baudrate:=115200 \
     publish_rate:=20.0 \
+    protocol:=0 \
+    enable_can:=false \
     auto_enable:=true
+
+# 使用 L10 协议并启用 CAN 控制
+ros2 launch exhand_read exhand.launch.py \
+    protocol:=1 \
+    enable_can:=true
 ```
 
 ### 方法 2: 直接运行节点
@@ -76,6 +83,8 @@ ros2 run exhand_read exhand_node --ros-args \
 | `timeout` | float | `1.0` | 串口超时时间（秒） |
 | `publish_rate` | float | `20.0` | 数据发布频率（Hz） |
 | `auto_enable` | bool | `true` | 是否自动启用数据帧模式和传感器/映射数据推送 |
+| `protocol` | int | `0` | 协议类型（0=L20, 1=L10, 2=L21） |
+| `enable_can` | bool | `false` | 是否启用CAN总线控制 |
 
 ## 发布的话题
 

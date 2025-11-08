@@ -48,10 +48,16 @@ class UartFrameCommand:
     CMD_SENSOR_DISABLE = 0x10
     CMD_MAPPING_ENABLE = 0x11
     CMD_MAPPING_DISABLE = 0x12
+    CMD_SET_PROTOCOL = 0x13
 
     # 传感器数据通知类型
     CMD_SENSOR_DATA = 0x20
     CMD_MAPPING_DATA = 0x21  # 映射数据通知
+    
+    # 协议类型
+    PROTOCOL_L20 = 0
+    PROTOCOL_L10 = 1
+    PROTOCOL_L21 = 2
 
     # 结果码
     RESULT_SUCCESS = 0x00
@@ -120,7 +126,7 @@ class UartFrameCommand:
             self.ser.dtr = True
             self.ser.rts = True
             # 等待设备复位完成（复位后设备应该处于初始状态）
-            time.sleep(0.5)
+            time.sleep(2.0)
             
             # 清空输入和输出缓冲区（清除复位过程中可能产生的数据）
             for _ in range(3):
@@ -675,6 +681,20 @@ class UartFrameCommand:
     def mapping_disable(self) -> Optional[Dict]:
         """禁用映射数据推送"""
         return self.send_command(self.CMD_MAPPING_DISABLE)
+    
+    def set_protocol(self, protocol_id: int) -> Optional[Dict]:
+        """
+        设置协议类型
+        
+        Args:
+            protocol_id: 协议ID（0=L20, 1=L10, 2=L21）
+        
+        Returns:
+            响应字典，包含 cmd_type, result, data 字段；如果失败返回None
+        """
+        if protocol_id not in [self.PROTOCOL_L20, self.PROTOCOL_L10, self.PROTOCOL_L21]:
+            raise ValueError(f"无效的协议ID: {protocol_id}，有效值为 0(L20), 1(L10), 2(L21)")
+        return self.send_command(self.CMD_SET_PROTOCOL, [protocol_id])
 
     def close(self):
         """关闭串口连接"""

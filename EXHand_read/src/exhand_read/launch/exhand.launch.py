@@ -2,6 +2,10 @@
 手部控制器节点 Launch 文件
 
 启动 exhand_node 节点，支持参数配置。
+
+注意：1. CAN总线控制默认启用，如果需要禁用，请在 launch 文件中设置 enable_can 参数为 false。
+      2. 协议类型默认使用 L20，如果需要使用其他协议，请在 launch 文件中设置 protocol 参数为其他值。
+      3. 串口设备路径默认使用 /dev/ttyUSB0，如果需要使用其他串口设备，请在 launch 文件中设置 port 参数为其他值。
 """
 
 from launch import LaunchDescription
@@ -49,6 +53,18 @@ def generate_launch_description():
         description='是否自动启用数据帧模式和传感器/映射数据推送'
     )
     
+    protocol_arg = DeclareLaunchArgument(
+        'protocol',
+        default_value='0',
+        description='协议类型（0=L20, 1=L10, 2=L21）'
+    )
+    
+    enable_can_arg = DeclareLaunchArgument(
+        'enable_can',
+        default_value='true',
+        description='是否启用CAN总线控制'
+    )
+    
     # 创建节点
     exhand_node = Node(
         package='exhand_read',
@@ -61,6 +77,8 @@ def generate_launch_description():
             'timeout': LaunchConfiguration('timeout'),
             'publish_rate': LaunchConfiguration('publish_rate'),
             'auto_enable': LaunchConfiguration('auto_enable'),
+            'protocol': LaunchConfiguration('protocol'),
+            'enable_can': LaunchConfiguration('enable_can'),
         }],
         remappings=[
             # 可以在这里添加话题重映射
@@ -75,6 +93,8 @@ def generate_launch_description():
             '  串口: ', LaunchConfiguration('port'), '\n',
             '  波特率: ', LaunchConfiguration('baudrate'), '\n',
             '  发布频率: ', LaunchConfiguration('publish_rate'), ' Hz\n',
+            '  协议类型: ', LaunchConfiguration('protocol'), ' (0=L20, 1=L10, 2=L21)\n',
+            '  CAN总线控制: ', LaunchConfiguration('enable_can'), '\n',
             '  自动启用: ', LaunchConfiguration('auto_enable')
         ]
     )
@@ -85,6 +105,8 @@ def generate_launch_description():
         timeout_arg,
         publish_rate_arg,
         auto_enable_arg,
+        protocol_arg,
+        enable_can_arg,
         launch_info,
         exhand_node,
     ])

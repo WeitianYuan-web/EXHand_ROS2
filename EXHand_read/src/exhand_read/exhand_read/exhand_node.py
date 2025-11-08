@@ -29,6 +29,8 @@ class ExHandNode(Node):
         self.declare_parameter('timeout', 1.0)
         self.declare_parameter('publish_rate', 20.0)  # 发布频率（Hz）
         self.declare_parameter('auto_enable', True)  # 是否自动启用
+        self.declare_parameter('protocol', 0)  # 协议类型（0=L20, 1=L10, 2=L21）
+        self.declare_parameter('enable_can', False)  # 是否启用CAN总线控制
         
         # 获取参数
         port = self.get_parameter('port').get_parameter_value().string_value
@@ -36,6 +38,8 @@ class ExHandNode(Node):
         timeout = self.get_parameter('timeout').get_parameter_value().double_value
         self.publish_rate = self.get_parameter('publish_rate').get_parameter_value().double_value
         auto_enable = self.get_parameter('auto_enable').get_parameter_value().bool_value
+        protocol = self.get_parameter('protocol').get_parameter_value().integer_value
+        enable_can = self.get_parameter('enable_can').get_parameter_value().bool_value
         
         # 初始化 SDK
         try:
@@ -88,6 +92,9 @@ class ExHandNode(Node):
         # 运行标志
         self.running = False
         self.data_thread = None
+        
+        # 等待设备复位完成
+        time.sleep(2.0)
         
         # 如果自动启用，则启用数据帧模式、传感器数据推送和映射数据推送
         if auto_enable:
@@ -159,6 +166,62 @@ class ExHandNode(Node):
                     pass
                 
                 self.get_logger().info('✓ 已完成启用数据帧模式、传感器数据推送和映射数据推送')
+                
+                # 清空缓冲区，为后续命令做准备
+                try:
+                    if self.sdk.ser.in_waiting > 0:
+                        self.sdk.ser.read(self.sdk.ser.in_waiting)
+                    time.sleep(0.2)
+                except Exception:
+                    pass
+                
+                # 设置协议类型
+                protocol_names = {0: 'L20', 1: 'L10', 2: 'L21'}
+                if protocol in protocol_names:
+                    self.get_logger().info(f'正在设置协议为 {protocol_names[protocol]}...')
+                    try:
+                        resp = self.sdk.set_protocol(protocol)
+                        if resp and resp.get('result') == 0:
+                            self.get_logger().info(f'✓ 协议设置成功: {protocol_names[protocol]}')
+                        else:
+                            self.get_logger().error(f'✗ 协议设置失败: {resp}')
+                        time.sleep(0.3)
+                    except Exception as e:
+                        self.get_logger().error(f'设置协议时出错: {e}')
+                else:
+                    self.get_logger().warn(f'无效的协议ID: {protocol}，跳过协议设置')
+                
+                # 启用/禁用CAN总线控制
+                if enable_can:
+                    self.get_logger().info('正在启用CAN总线控制...')
+                    try:
+                        resp = self.sdk.can_enable()
+                        if resp and resp.get('result') == 0:
+                            self.get_logger().info('✓ CAN总线控制已启用')
+                        else:
+                            self.get_logger().error(f'✗ CAN总线控制启用失败: {resp}')
+                        time.sleep(0.3)
+                    except Exception as e:
+                        self.get_logger().error(f'启用CAN总线时出错: {e}')
+                else:
+                    self.get_logger().info('正在禁用CAN总线控制...')
+                    try:
+                        resp = self.sdk.can_disable()
+                        if resp and resp.get('result') == 0:
+                            self.get_logger().info('✓ CAN总线控制已禁用')
+                        else:
+                            self.get_logger().error(f'✗ CAN总线控制禁用失败: {resp}')
+                        time.sleep(0.3)
+                    except Exception as e:
+                        self.get_logger().error(f'禁用CAN总线时出错: {e}')
+                
+                # 最后清空缓冲区
+                try:
+                    if self.sdk.ser.in_waiting > 0:
+                        self.sdk.ser.read(self.sdk.ser.in_waiting)
+                except Exception:
+                    pass
+                
             except Exception as e:
                 self.get_logger().error(f'自动启用失败: {e}')
                 import traceback
