@@ -77,6 +77,18 @@ private:
      */
     void autoEnable(bool auto_enable, bool enable_sensor_push, bool enable_mapping_push, int protocol, bool enable_can);
 
+    /**
+     * @brief 带重试机制的命令发送辅助函数
+     * @param command_name 命令名称（用于日志）
+     * @param command_func 命令函数
+     * @param max_retries 最大重试次数（默认3次）
+     * @param retry_delay_ms 重试延迟毫秒数（默认50ms）
+     * @return 如果命令成功执行返回true，否则返回false
+     */
+    template<typename Func>
+    bool sendCommandWithRetry(const std::string& command_name, Func command_func, 
+                              int max_retries = 3, int retry_delay_ms = 50);
+
     // ROS2 发布者
     rclcpp::Publisher<std_msgs::msg::UInt16MultiArray>::SharedPtr sensor_pub_right_;
     rclcpp::Publisher<std_msgs::msg::UInt16MultiArray>::SharedPtr sensor_pub_left_;

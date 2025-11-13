@@ -191,6 +191,40 @@ private:
     }
     
     /**
+     * @brief 中点死区处理函数
+     * @details 对于Yaw轴（除了大拇指），实现中点死区处理：
+     *   - 当值在0.35-0.65之间时，输出0.5（死区中心）
+     *   - 当值在0-0.35之间时，映射到0-0.5
+     *   - 当值在0.65-1.0之间时，映射到0.5-1.0
+     * @param input_val 输入值（0.0-1.0）
+     * @return 处理后的值（0.0-1.0）
+     */
+    float applyYawDeadzone(float input_val)
+    {
+        const float deadzone_low = 0.35f;   /**< 死区下限 */
+        const float deadzone_high = 0.65f;  /**< 死区上限 */
+        const float deadzone_center = 0.5f; /**< 死区中心值 */
+        
+        // 限制输入值在有效范围内
+        if (input_val < 0.0f) input_val = 0.0f;
+        if (input_val > 1.0f) input_val = 1.0f;
+        
+        // 死区处理
+        if (input_val >= deadzone_low && input_val <= deadzone_high) {
+            // 在死区内，输出中心值
+            return deadzone_center;
+        } else if (input_val < deadzone_low) {
+            // 在死区下方，映射到0-0.5
+            return (input_val / deadzone_low) * deadzone_center;
+        } else {
+            // 在死区上方，映射到0.5-1.0
+            float upper_range = 1.0f - deadzone_high;
+            float mapped_val = (input_val - deadzone_high) / upper_range;
+            return deadzone_center + mapped_val * (1.0f - deadzone_center);
+        }
+    }
+    
+    /**
      * @brief 从映射数据设置手部控制
      * @param device_id 设备ID
      * @param mapping_data 映射数据（15个值）
@@ -208,20 +242,37 @@ private:
                 break;
             }
             
-            float yaw = mapping_data[base_idx];
+            float yaw_val = mapping_data[base_idx];
             float pitch = mapping_data[base_idx + 1];
             float tip = mapping_data[base_idx + 2];
             
-            // 设置手指参数
-            hand_control_.setFingerYawEx(device_id, 
-                                        static_cast<FingerIndex>(finger_idx), 
-                                        yaw);
-            hand_control_.setFingerPitchEx(device_id, 
-                                          static_cast<FingerIndex>(finger_idx), 
-                                          pitch);
-            hand_control_.setFingerTipEx(device_id, 
-                                        static_cast<FingerIndex>(finger_idx), 
-                                        tip);
+            // 处理Yaw轴（传感器索引：base_idx）
+            // 使用映射数据直接作为yaw_val（原代码中的map_sensor_with_anchor_hand功能）
+            FingerIndex finger_index = static_cast<FingerIndex>(finger_idx);
+            
+            if (finger_index == FingerIndex::FINGER_THUMB) {
+                // 拇指Yaw轴：仅右手反向；左手不反向
+                float out_yaw = (device_id == HAND_ID_RIGHT) ? (1.0f - yaw_val) : yaw_val;
+                float thumb_yaw_scale = 0.9f;
+                float thumb_yaw_offset = 0.1f;
+                float thumb_roll_scale = 0.8f;
+                float thumb_roll_offset = 0.2f;
+                hand_control_.setFingerYawEx(device_id, FingerIndex::FINGER_THUMB, 
+                                            out_yaw * thumb_yaw_scale + thumb_yaw_offset);
+                hand_control_.setFingerRollEx(device_id, FingerIndex::FINGER_THUMB, 
+                                            out_yaw * thumb_roll_scale + thumb_roll_offset);
+            } else {
+                // 其他手指Yaw轴：死区处理；仅右手反向
+                yaw_val = applyYawDeadzone(yaw_val);
+/*                 if (device_id == HAND_ID_RIGHT) {
+                    yaw_val = 1.0f - yaw_val;
+                } */
+                hand_control_.setFingerYawEx(device_id, finger_index, yaw_val);
+            }
+            
+            // 设置Pitch和Tip（保持不变）
+            hand_control_.setFingerPitchEx(device_id, finger_index, pitch);
+            hand_control_.setFingerTipEx(device_id, finger_index, tip);
         }
     }
     

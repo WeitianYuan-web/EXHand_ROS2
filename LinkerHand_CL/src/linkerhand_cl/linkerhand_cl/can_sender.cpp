@@ -239,6 +239,9 @@ int CanSender::sendL10(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 第一帧和第二帧之间延时1500us
+    usleep(1500);
+    
     // 第二帧：Yaw帧 (0x04)
     txData[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].yaw_angle;
     txData[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_RING)].yaw_angle;
@@ -285,6 +288,9 @@ int CanSender::sendL20(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 帧间延时1500us
+    usleep(1500);
+    
     // 发送Tip帧 (0x14)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].tip_angle;
     data[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].tip_angle;
@@ -294,6 +300,9 @@ int CanSender::sendL20(uint32_t device_id, const HandControlRequest& request)
     if (sendFrame(device_id, static_cast<HandFrameType>(L20_FRAME_TIP), data, 6) != 0) {
         return -1;
     }
+    
+    // 帧间延时1500us
+    usleep(1500);
     
     // 发送Yaw帧 (0x12)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].yaw_angle;
@@ -305,6 +314,9 @@ int CanSender::sendL20(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 帧间延时1500us
+    usleep(1500);
+    
     // 发送Roll帧 (0x13)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].roll_angle;
     data[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].roll_angle;
@@ -315,6 +327,9 @@ int CanSender::sendL20(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 帧间延时1500us
+    usleep(1500);
+    
     // 发送Speed帧 (0x15)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].speed_angle;
     data[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].speed_angle;
@@ -324,6 +339,9 @@ int CanSender::sendL20(uint32_t device_id, const HandControlRequest& request)
     if (sendFrame(device_id, static_cast<HandFrameType>(L20_FRAME_SPEED), data, 6) != 0) {
         return -1;
     }
+    
+    // 帧间延时1500us
+    usleep(1500);
     
     // 发送Current帧 (0x16)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].over_current;
@@ -367,6 +385,9 @@ int CanSender::sendL21(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 帧间延时1500us
+    usleep(1500);
+    
     // 发送Yaw帧 (0x02)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].yaw_angle;
     data[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].yaw_angle;
@@ -377,6 +398,9 @@ int CanSender::sendL21(uint32_t device_id, const HandControlRequest& request)
         return -1;
     }
     
+    // 帧间延时1500us
+    usleep(1500);
+    
     // 发送Pitch帧 (0x03)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].pitch_angle;
     data[1] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_INDEX)].pitch_angle;
@@ -386,6 +410,9 @@ int CanSender::sendL21(uint32_t device_id, const HandControlRequest& request)
     if (sendFrame(device_id, static_cast<HandFrameType>(L21_FRAME_PITCH), data, 6) != 0) {
         return -1;
     }
+    
+    // 帧间延时1500us
+    usleep(1500);
     
     // 发送Tip帧 (0x06)
     data[0] = request.fingers[static_cast<size_t>(FingerIndex::FINGER_THUMB)].tip_angle;

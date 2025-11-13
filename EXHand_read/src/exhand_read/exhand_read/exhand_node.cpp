@@ -366,6 +366,76 @@ void ExHandNode::publishStatus()
     }
 }
 
+template<typename Func>
+bool ExHandNode::sendCommandWithRetry(const std::string& command_name, Func command_func, 
+                                      int max_retries, int retry_delay_ms)
+{
+    for (int attempt = 1; attempt <= max_retries; ++attempt)
+    {
+        try
+        {
+            auto resp = command_func();
+            
+            // 检查响应
+            if (resp && resp->result == 0)
+            {
+                if (attempt > 1)
+                {
+                    RCLCPP_INFO(this->get_logger(), "✓ %s 成功（尝试 %d/%d）", 
+                               command_name.c_str(), attempt, max_retries);
+                }
+                return true;
+            }
+            else if (resp)
+            {
+                // 收到响应但结果不成功
+                if (attempt < max_retries)
+                {
+                    RCLCPP_WARN(this->get_logger(), "%s 失败（结果码: %d），尝试 %d/%d，等待 %dms 后重试...", 
+                               command_name.c_str(), resp->result, attempt, max_retries, retry_delay_ms);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(retry_delay_ms));
+                }
+                else
+                {
+                    RCLCPP_ERROR(this->get_logger(), "✗ %s 失败（结果码: %d），已达最大重试次数 %d", 
+                                command_name.c_str(), resp->result, max_retries);
+                }
+            }
+            else
+            {
+                // 没有收到响应
+                if (attempt < max_retries)
+                {
+                    RCLCPP_WARN(this->get_logger(), "%s 没有响应，尝试 %d/%d，等待 %dms 后重试...", 
+                               command_name.c_str(), attempt, max_retries, retry_delay_ms);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(retry_delay_ms));
+                }
+                else
+                {
+                    RCLCPP_ERROR(this->get_logger(), "✗ %s 没有响应，已达最大重试次数 %d", 
+                                command_name.c_str(), max_retries);
+                }
+            }
+        }
+        catch (const std::exception& e)
+        {
+            if (attempt < max_retries)
+            {
+                RCLCPP_WARN(this->get_logger(), "%s 出错: %s，尝试 %d/%d，等待 %dms 后重试...", 
+                           command_name.c_str(), e.what(), attempt, max_retries, retry_delay_ms);
+                std::this_thread::sleep_for(std::chrono::milliseconds(retry_delay_ms));
+            }
+            else
+            {
+                RCLCPP_ERROR(this->get_logger(), "✗ %s 出错: %s，已达最大重试次数 %d", 
+                            command_name.c_str(), e.what(), max_retries);
+            }
+        }
+    }
+    
+    return false;
+}
+
 void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enable_mapping_push, int protocol, bool enable_can)
 {
     if (!auto_enable) return;
@@ -376,7 +446,7 @@ void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enab
     try
     {
         // 等待串口完全初始化并清空缓冲区
-        std::this_thread::sleep_for(800ms);
+        std::this_thread::sleep_for(500ms);
 
         // 清空缓冲区
         try
@@ -399,34 +469,14 @@ void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enab
 
         // 启用数据帧模式（必须启用）
         RCLCPP_INFO(this->get_logger(), "正在启用数据帧模式...");
-        auto resp = sdk_->enable();
-        if (resp)
-        {
-            RCLCPP_INFO(this->get_logger(), "启用数据帧模式响应: result=%d", resp->result);
-        }
-        else
-        {
-            RCLCPP_WARN(this->get_logger(), "启用数据帧模式没有响应（这是正常的，因为使用字符串命令）");
-        }
+        sendCommandWithRetry("启用数据帧模式", [this]() { return sdk_->enable(); });
         std::this_thread::sleep_for(50ms);
 
         // 启用传感器数据推送（如果启用）
         if (enable_sensor_push)
         {
             RCLCPP_INFO(this->get_logger(), "正在启用传感器数据推送...");
-            auto resp = sdk_->sensorEnable();
-            if (resp)
-            {
-                RCLCPP_INFO(this->get_logger(), "启用传感器数据推送响应: result=%d", resp->result);
-                if (resp->result != 0)
-                {
-                    RCLCPP_ERROR(this->get_logger(), "启用传感器数据推送失败，结果码: %d", resp->result);
-                }
-            }
-            else
-            {
-                RCLCPP_WARN(this->get_logger(), "启用传感器数据推送没有响应（可能设备未准备好，继续执行）");
-            }
+            sendCommandWithRetry("启用传感器数据推送", [this]() { return sdk_->sensorEnable(); });
             std::this_thread::sleep_for(50ms);
         }
         else
@@ -438,19 +488,7 @@ void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enab
         if (enable_mapping_push)
         {
             RCLCPP_INFO(this->get_logger(), "正在启用映射数据推送...");
-            auto resp = sdk_->mappingEnable();
-            if (resp)
-            {
-                RCLCPP_INFO(this->get_logger(), "启用映射数据推送响应: result=%d", resp->result);
-                if (resp->result != 0)
-                {
-                    RCLCPP_ERROR(this->get_logger(), "启用映射数据推送失败，结果码: %d", resp->result);
-                }
-            }
-            else
-            {
-                RCLCPP_WARN(this->get_logger(), "启用映射数据推送没有响应");
-            }
+            sendCommandWithRetry("启用映射数据推送", [this]() { return sdk_->mappingEnable(); });
             std::this_thread::sleep_for(50ms);
         }
         else
@@ -465,23 +503,13 @@ void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enab
         if (protocol >= 0 && protocol <= 2)
         {
             RCLCPP_INFO(this->get_logger(), "正在设置协议为 %s...", protocol_names[protocol]);
-            try
+            bool success = sendCommandWithRetry("设置协议", 
+                [this, protocol]() { return sdk_->setProtocol(static_cast<uint8_t>(protocol)); });
+            if (success)
             {
-                resp = sdk_->setProtocol(static_cast<uint8_t>(protocol));
-                if (resp && resp->result == 0)
-                {
-                    RCLCPP_INFO(this->get_logger(), "✓ 协议设置成功: %s", protocol_names[protocol]);
-                }
-                else
-                {
-                    RCLCPP_ERROR(this->get_logger(), "✗ 协议设置失败");
-                }
-                std::this_thread::sleep_for(300ms);
+                RCLCPP_INFO(this->get_logger(), "✓ 协议设置成功: %s", protocol_names[protocol]);
             }
-            catch (const std::exception& e)
-            {
-                RCLCPP_ERROR(this->get_logger(), "设置协议时出错: %s", e.what());
-            }
+            std::this_thread::sleep_for(100ms);
         }
         else
         {
@@ -492,44 +520,24 @@ void ExHandNode::autoEnable(bool auto_enable, bool enable_sensor_push, bool enab
         if (enable_can)
         {
             RCLCPP_INFO(this->get_logger(), "正在启用CAN总线控制...");
-            try
+            bool success = sendCommandWithRetry("启用CAN总线控制", 
+                [this]() { return sdk_->canEnable(); });
+            if (success)
             {
-                resp = sdk_->canEnable();
-                if (resp && resp->result == 0)
-                {
-                    RCLCPP_INFO(this->get_logger(), "✓ CAN总线控制已启用");
-                }
-                else
-                {
-                    RCLCPP_ERROR(this->get_logger(), "✗ CAN总线控制启用失败");
-                }
-                std::this_thread::sleep_for(300ms);
+                RCLCPP_INFO(this->get_logger(), "✓ CAN总线控制已启用");
             }
-            catch (const std::exception& e)
-            {
-                RCLCPP_ERROR(this->get_logger(), "启用CAN总线时出错: %s", e.what());
-            }
+            std::this_thread::sleep_for(100ms);
         }
         else
         {
             RCLCPP_INFO(this->get_logger(), "正在禁用CAN总线控制...");
-            try
+            bool success = sendCommandWithRetry("禁用CAN总线控制", 
+                [this]() { return sdk_->canDisable(); });
+            if (success)
             {
-                resp = sdk_->canDisable();
-                if (resp && resp->result == 0)
-                {
-                    RCLCPP_INFO(this->get_logger(), "✓ CAN总线控制已禁用");
-                }
-                else
-                {
-                    RCLCPP_ERROR(this->get_logger(), "✗ CAN总线控制禁用失败");
-                }
-                std::this_thread::sleep_for(300ms);
+                RCLCPP_INFO(this->get_logger(), "✓ CAN总线控制已禁用");
             }
-            catch (const std::exception& e)
-            {
-                RCLCPP_ERROR(this->get_logger(), "禁用CAN总线时出错: %s", e.what());
-            }
+            std::this_thread::sleep_for(100ms);
         }
     }
     catch (const std::exception& e)

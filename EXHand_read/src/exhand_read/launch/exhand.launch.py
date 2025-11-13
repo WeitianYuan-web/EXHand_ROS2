@@ -55,7 +55,7 @@ def generate_launch_description():
     
     enable_sensor_push_arg = DeclareLaunchArgument(
         'enable_sensor_push',
-        default_value='true',
+        default_value='false',
         description='是否启用传感器数据推送（仅在auto_enable=true时有效）'
     )
     
