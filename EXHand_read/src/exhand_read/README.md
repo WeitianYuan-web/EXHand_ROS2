@@ -12,18 +12,12 @@
 ## 系统要求
 
 - ROS2 (Humble/Iron/Jazzy)
-- Python 3.8+
-- pyserial 库
+- C++17 编译器（GCC 7+ 或 Clang 5+）
+- Linux 系统（使用 termios API）
 
 ## 安装依赖
 
-```bash
-# 安装 Python 依赖
-pip3 install pyserial
-
-# 或者使用 apt (Ubuntu/Debian)
-sudo apt install python3-serial
-```
+本包使用 C++ 实现，无需额外的 Python 依赖。只需要确保系统有串口访问权限。
 
 ## 编译
 
@@ -47,16 +41,28 @@ ros2 launch exhand_read exhand.launch.py port:=/dev/ttyUSB0
 # 指定所有参数
 ros2 launch exhand_read exhand.launch.py \
     port:=/dev/ttyUSB0 \
-    baudrate:=115200 \
+    baudrate:=1152000 \
     publish_rate:=20.0 \
     protocol:=0 \
     enable_can:=false \
-    auto_enable:=true
+    auto_enable:=true \
+    enable_frame_mode:=true \
+    enable_sensor_push:=true
 
 # 使用 L10 协议并启用 CAN 控制
 ros2 launch exhand_read exhand.launch.py \
     protocol:=1 \
     enable_can:=true
+
+# 禁用数据帧模式，但启用传感器推送
+ros2 launch exhand_read exhand.launch.py \
+    enable_frame_mode:=false \
+    enable_sensor_push:=true
+
+# 禁用传感器推送，只启用数据帧模式
+ros2 launch exhand_read exhand.launch.py \
+    enable_frame_mode:=true \
+    enable_sensor_push:=false
 ```
 
 ### 方法 2: 直接运行节点
@@ -68,10 +74,12 @@ ros2 run exhand_read exhand_node
 # 指定参数
 ros2 run exhand_read exhand_node --ros-args \
     -p port:=/dev/ttyUSB0 \
-    -p baudrate:=115200 \
+    -p baudrate:=1152000 \
     -p timeout:=1.0 \
     -p publish_rate:=20.0 \
-    -p auto_enable:=true
+    -p auto_enable:=true \
+    -p enable_frame_mode:=true \
+    -p enable_sensor_push:=true
 ```
 
 ## 节点参数
@@ -79,10 +87,12 @@ ros2 run exhand_read exhand_node --ros-args \
 | 参数名 | 类型 | 默认值 | 说明 |
 |--------|------|--------|------|
 | `port` | string | `/dev/ttyUSB0` | 串口设备路径（Linux: `/dev/ttyUSB0`, Windows: `COM3`） |
-| `baudrate` | int | `115200` | 串口波特率 |
+| `baudrate` | int | `1152000` | 串口波特率 |
 | `timeout` | float | `1.0` | 串口超时时间（秒） |
 | `publish_rate` | float | `20.0` | 数据发布频率（Hz） |
-| `auto_enable` | bool | `true` | 是否自动启用数据帧模式和传感器/映射数据推送 |
+| `auto_enable` | bool | `true` | 是否自动启用配置（如果为false，则忽略enable_frame_mode和enable_sensor_push） |
+| `enable_frame_mode` | bool | `true` | 是否启用数据帧模式（仅在auto_enable=true时有效） |
+| `enable_sensor_push` | bool | `true` | 是否启用传感器数据推送（仅在auto_enable=true时有效） |
 | `protocol` | int | `0` | 协议类型（0=L20, 1=L10, 2=L21） |
 | `enable_can` | bool | `false` | 是否启用CAN总线控制 |
 
@@ -90,15 +100,15 @@ ros2 run exhand_read exhand_node --ros-args \
 
 | 话题名 | 消息类型 | 说明 |
 |--------|----------|------|
-| `/exhand/sensor_data` | `std_msgs/UInt16MultiArray` | 原始传感器数据（30个 uint16 值：右手15个 + 左手15个） |
-| `/exhand/mapping_data` | `std_msgs/Float32MultiArray` | 映射后的数据（30个 float 值：右手15个 + 左手15个） |
+| `/exhand/sensor_data_right` | `std_msgs/UInt16MultiArray` | 右手原始传感器数据（15个 uint16 值） |
+| `/exhand/sensor_data_left` | `std_msgs/UInt16MultiArray` | 左手原始传感器数据（15个 uint16 值） |
+| `/exhand/mapping_data_right` | `std_msgs/Float32MultiArray` | 右手映射后的数据（15个 float 值） |
+| `/exhand/mapping_data_left` | `std_msgs/Float32MultiArray` | 左手映射后的数据（15个 float 值） |
 | `/exhand/status` | `std_msgs/UInt8` | 系统状态信息 |
 
 ### 数据格式说明
 
-传感器数据和映射数据都包含 **30 个值**，排列顺序为：
-- **前 15 个值**：右手数据（索引 0-14）
-- **后 15 个值**：左手数据（索引 15-29）
+传感器数据和映射数据分别发布到左右手的话题，每个话题包含 **15 个值**，对应一只手的关节数据。
 
 每只手的 15 个关节顺序为：
 1. Thumb-Yaw（拇指偏摆）
@@ -120,17 +130,23 @@ ros2 run exhand_read exhand_node --ros-args \
 ### 查看话题数据
 
 ```bash
-# 查看传感器数据
-ros2 topic echo /exhand/sensor_data
+# 查看右手传感器数据
+ros2 topic echo /exhand/sensor_data_right
 
-# 查看映射数据
-ros2 topic echo /exhand/mapping_data
+# 查看左手传感器数据
+ros2 topic echo /exhand/sensor_data_left
+
+# 查看右手映射数据
+ros2 topic echo /exhand/mapping_data_right
+
+# 查看左手映射数据
+ros2 topic echo /exhand/mapping_data_left
 
 # 查看话题列表
 ros2 topic list
 
 # 查看话题信息
-ros2 topic info /exhand/sensor_data
+ros2 topic info /exhand/sensor_data_right
 ```
 
 ## 数据顺序说明
@@ -153,43 +169,51 @@ ros2 topic info /exhand/sensor_data
 14. Little-Pitch (小指-俯仰)
 15. Little-Tip (小指-指尖)
 
-## SDK 使用示例
+## SDK 使用示例（C++）
 
 如果需要直接使用 SDK（不通过 ROS2 节点），可以参考以下代码：
 
-```python
-from exhand_read.uart_frame_command import UartFrameCommand
+```cpp
+#include "exhand_read/uart_frame_command.hpp"
+#include <iostream>
 
-# 创建 SDK 实例
-sdk = UartFrameCommand('/dev/ttyUSB0', baudrate=115200)
-
-# 启用数据帧模式
-sdk.enable()
-
-# 启用传感器数据推送
-sdk.sensor_enable()
-
-# 启用映射数据推送
-sdk.mapping_enable()
-
-# 接收传感器数据
-sensor_data = sdk.receive_sensor_data()
-if sensor_data:
-    print(f"手侧: {sensor_data['hand']}")
-    print(f"传感器数据: {sensor_data['sensor_data']}")
-
-# 接收映射数据
-mapping_data = sdk.receive_mapping_data()
-if mapping_data:
-    print(f"映射数据: {mapping_data['mapping_data']}")
-
-# 查询系统状态
-status = sdk.status()
-if status:
-    print(f"状态: {status}")
-
-# 关闭连接
-sdk.close()
+int main()
+{
+    // 创建 SDK 实例
+    exhand_read::UartFrameCommand sdk("/dev/ttyUSB0", 1152000, 1.0);
+    
+    // 启用数据帧模式
+    auto resp = sdk.enable();
+    if (resp) {
+        std::cout << "启用数据帧模式: result=" << (int)resp->result << std::endl;
+    }
+    
+    // 启用传感器数据推送
+    resp = sdk.sensorEnable();
+    if (resp) {
+        std::cout << "启用传感器推送: result=" << (int)resp->result << std::endl;
+    }
+    
+    // 接收数据帧
+    auto frame = sdk.receiveAnyDataFrame(0.1);
+    if (frame) {
+        if (frame->frame_type == exhand_read::UartFrameCommand::AnyDataFrame::FrameType::SENSOR) {
+            std::cout << "收到传感器数据: hand=" << (int)frame->hand << std::endl;
+        } else if (frame->frame_type == exhand_read::UartFrameCommand::AnyDataFrame::FrameType::MAPPING) {
+            std::cout << "收到映射数据: hand=" << (int)frame->hand << std::endl;
+        }
+    }
+    
+    // 查询系统状态
+    auto status = sdk.status();
+    if (status) {
+        std::cout << "系统状态查询成功" << std::endl;
+    }
+    
+    // 关闭连接
+    sdk.close();
+    return 0;
+}
 ```
 
 ## 常见问题
@@ -231,14 +255,16 @@ python3 -c "import serial.tools.list_ports; [print(p.device) for p in serial.too
 
 ```
 exhand_read/
+├── include/exhand_read/
+│   ├── uart_frame_command.hpp    # 串口通信 SDK 头文件
+│   └── exhand_node.hpp            # ROS2 节点头文件
 ├── exhand_read/
-│   ├── __init__.py
-│   ├── uart_frame_command.py    # 串口通信 SDK
-│   └── exhand_node.py            # ROS2 节点
+│   ├── uart_frame_command.cpp    # 串口通信 SDK 实现
+│   └── exhand_node.cpp            # ROS2 节点实现
 ├── launch/
-│   └── exhand.launch.py          # Launch 文件
+│   └── exhand.launch.py           # Launch 文件
+├── CMakeLists.txt                 # CMake 构建配置
 ├── package.xml                    # 包配置文件
-├── setup.py                       # Python 安装脚本
 └── README.md                      # 本文档
 ```
 

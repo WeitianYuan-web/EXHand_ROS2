@@ -31,7 +31,7 @@ def generate_launch_description():
     
     baudrate_arg = DeclareLaunchArgument(
         'baudrate',
-        default_value='115200',
+        default_value='1152000',
         description='串口波特率'
     )
     
@@ -50,18 +50,30 @@ def generate_launch_description():
     auto_enable_arg = DeclareLaunchArgument(
         'auto_enable',
         default_value='true',
-        description='是否自动启用数据帧模式和传感器/映射数据推送'
+        description='是否自动启用配置（如果为false，则忽略enable_sensor_push和enable_mapping_push）'
+    )
+    
+    enable_sensor_push_arg = DeclareLaunchArgument(
+        'enable_sensor_push',
+        default_value='true',
+        description='是否启用传感器数据推送（仅在auto_enable=true时有效）'
+    )
+    
+    enable_mapping_push_arg = DeclareLaunchArgument(
+        'enable_mapping_push',
+        default_value='true',
+        description='是否启用映射数据推送（仅在auto_enable=true时有效）'
     )
     
     protocol_arg = DeclareLaunchArgument(
         'protocol',
-        default_value='0',
+        default_value='1',
         description='协议类型（0=L20, 1=L10, 2=L21）'
     )
     
     enable_can_arg = DeclareLaunchArgument(
         'enable_can',
-        default_value='true',
+        default_value='false',
         description='是否启用CAN总线控制'
     )
     
@@ -77,6 +89,8 @@ def generate_launch_description():
             'timeout': LaunchConfiguration('timeout'),
             'publish_rate': LaunchConfiguration('publish_rate'),
             'auto_enable': LaunchConfiguration('auto_enable'),
+            'enable_sensor_push': LaunchConfiguration('enable_sensor_push'),
+            'enable_mapping_push': LaunchConfiguration('enable_mapping_push'),
             'protocol': LaunchConfiguration('protocol'),
             'enable_can': LaunchConfiguration('enable_can'),
         }],
@@ -95,7 +109,9 @@ def generate_launch_description():
             '  发布频率: ', LaunchConfiguration('publish_rate'), ' Hz\n',
             '  协议类型: ', LaunchConfiguration('protocol'), ' (0=L20, 1=L10, 2=L21)\n',
             '  CAN总线控制: ', LaunchConfiguration('enable_can'), '\n',
-            '  自动启用: ', LaunchConfiguration('auto_enable')
+            '  自动启用: ', LaunchConfiguration('auto_enable'), '\n',
+            '  启用传感器推送: ', LaunchConfiguration('enable_sensor_push'), '\n',
+            '  启用映射推送: ', LaunchConfiguration('enable_mapping_push')
         ]
     )
     
@@ -105,6 +121,8 @@ def generate_launch_description():
         timeout_arg,
         publish_rate_arg,
         auto_enable_arg,
+        enable_sensor_push_arg,
+        enable_mapping_push_arg,
         protocol_arg,
         enable_can_arg,
         launch_info,
