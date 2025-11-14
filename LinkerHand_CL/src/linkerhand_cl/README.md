@@ -6,19 +6,26 @@ LinkerHand控制功能包，用于订阅EXHand发布的映射数据话题，通�
 
 本功能包提供了一个ROS2节点 `hand_control_node`，用于：
 
-- 订阅EXHand发布的映射数据话题（`exhand/mapping_data`）
+- 订阅EXHand发布的左右手映射数据话题（`exhand/mapping_data_right` 和 `exhand/mapping_data_left`）
 - 将映射数据转换为手部控制命令
 - 通过CAN总线（socketcan）发送控制数据到灵巧手设备
 - 支持L10/L20/L21三种通信协议
-- 支持左右手同时控制
+- 支持左右手独立控制
 
 ### 订阅的话题
 
-- **话题名称**: `exhand/mapping_data` (可通过参数 `mapping_topic` 配置)
+节点订阅两个独立的话题，分别控制左右手：
+
+- **右手话题名称**: `exhand/mapping_data_right` (可通过参数 `mapping_topic_right` 配置)
+- **左手话题名称**: `exhand/mapping_data_left` (可通过参数 `mapping_topic_left` 配置)
 - **消息类型**: `std_msgs/Float32MultiArray`
-- **数据格式**: 包含30个浮点数
-  - 前15个数据：右手映射数据（每个手指3个关节：Yaw, Pitch, Tip）
-  - 后15个数据：左手映射数据（每个手指3个关节：Yaw, Pitch, Tip）
+- **数据格式**: 每个话题包含15个浮点数
+  - 每个手指3个关节：Yaw, Pitch, Tip
+  - 拇指: 索引 0, 1, 2
+  - 食指: 索引 3, 4, 5
+  - 中指: 索引 6, 7, 8
+  - 无名指: 索引 9, 10, 11
+  - 小指: 索引 12, 13, 14
 
 ### CAN通信
 
@@ -106,22 +113,25 @@ ros2 run linkerhand_cl hand_control_node --ros-args --log-level debug
 
 ```bash
 ros2 run linkerhand_cl hand_control_node --ros-args \
-  -p mapping_topic:=exhand/mapping_data \
+  -p mapping_topic_right:=exhand/mapping_data_right \
+  -p mapping_topic_left:=exhand/mapping_data_left \
   -p right_hand_id:=0x27 \
   -p left_hand_id:=0x28 \
-  -p protocol:=0 \
+  -p protocol:=1 \
   -p enable_can:=true \
   -p can_interface:=can0 \
-  -p can_bitrate:=1000000 \
-  -p control_rate:=20.0
+  -p can_bitrate:=1000000
 ```
 
 ## 节点参数
 
 ### 话题配置
 
-- `mapping_topic` (string, 默认: `exhand/mapping_data`)
-  - 要订阅的映射数据话题名称
+- `mapping_topic_right` (string, 默认: `exhand/mapping_data_right`)
+  - 右手映射数据话题名称
+
+- `mapping_topic_left` (string, 默认: `exhand/mapping_data_left`)
+  - 左手映射数据话题名称
 
 ### 设备配置
 
@@ -133,10 +143,10 @@ ros2 run linkerhand_cl hand_control_node --ros-args \
 
 ### 协议配置
 
-- `protocol` (int, 默认: `0`)
+- `protocol` (int, 默认: `1`)
   - 通信协议类型
   - `0`: L20协议（6帧，完整控制）
-  - `1`: L10协议（单帧7字节）
+  - `1`: L10协议（单帧7字节，默认）
   - `2`: L21协议（4帧，简化版）
 
 ### CAN配置
@@ -153,12 +163,6 @@ ros2 run linkerhand_cl hand_control_node --ros-args \
   - CAN总线比特率（bps）
   - 默认值：1000000（1Mbps）
   - 常用值：500000（500Kbps）、1000000（1Mbps）
-
-### 控制配置
-
-- `control_rate` (double, 默认: `20.0`)
-  - 控制数据发送频率（Hz）
-  - 建议范围：10-50 Hz
 
 ## 使用示例
 
@@ -208,14 +212,14 @@ def generate_launch_description():
             executable='hand_control_node',
             name='hand_control_node',
             parameters=[{
-                'mapping_topic': 'exhand/mapping_data',
+                'mapping_topic_right': 'exhand/mapping_data_right',
+                'mapping_topic_left': 'exhand/mapping_data_left',
                 'right_hand_id': 0x27,
                 'left_hand_id': 0x28,
-                'protocol': 0,  # L20协议
+                'protocol': 1,  # L10协议（默认）
                 'enable_can': True,
                 'can_interface': 'can0',
                 'can_bitrate': 1000000,  # 1Mbps
-                'control_rate': 20.0,
             }]
         )
     ])
@@ -236,13 +240,17 @@ ros2 launch linkerhand_cl hand_control.launch.py
 3. **比特率匹配**: 确保所有连接到CAN总线的设备使用相同的比特率。
 
 4. **协议选择**: 
-   - L10协议最简单，适合基本控制
-   - L20协议功能最全，包含速度和电流控制
-   - L21协议是L20的简化版，不包含速度和电流控制
+   - L10协议（默认）：最简单，单帧7字节，适合基本控制
+   - L20协议：功能最全，6帧协议，包含速度和电流控制
+   - L21协议：L20的简化版，4帧协议，不包含速度和电流控制
 
-5. **控制频率**: 控制频率不宜过高，建议10-50Hz，避免CAN总线过载。
+5. **数据同步**: 节点采用事件驱动模式，当收到映射数据时立即处理并发送CAN数据，无需额外的控制频率设置。
 
 6. **错误处理**: 如果CAN接口打开失败，节点会记录错误日志并继续运行（模拟模式）。
+
+7. **Yaw轴死区处理**: 对于除拇指外的其他手指，Yaw轴实现了中点死区处理（0.35-0.65范围），以提高控制稳定性。
+
+8. **左右手独立控制**: 左右手使用独立的话题和控制逻辑，可以分别配置不同的设备ID和参数。
 
 ## 故障排查
 
@@ -287,9 +295,19 @@ cansend can0 027#0102030405060708
 
 ### 代码结构
 
-- `hand_control_node.cpp`: ROS2节点主程序
+- `hand_control_node.cpp`: ROS2节点主程序，处理话题订阅和数据回调
 - `can_sender.cpp/hpp`: CAN发送功能（socketcan实现）
 - `hand_control.cpp/hpp`: 手部控制逻辑和协议处理
+
+### 数据流程
+
+1. **订阅映射数据**: 节点订阅左右手两个独立的映射数据话题
+2. **数据验证**: 检查接收到的数据长度是否为15（每个手指3个关节）
+3. **数据转换**: 将映射数据转换为手部控制命令
+   - 拇指：Yaw轴反向处理（仅右手），同时设置Roll轴
+   - 其他手指：Yaw轴死区处理
+4. **协议转换**: 将用户控制数据转换为CAN协议数据
+5. **CAN发送**: 通过socketcan发送CAN帧到指定设备
 
 ### 扩展开发
 
@@ -298,6 +316,7 @@ cansend can0 027#0102030405060708
 1. 在 `can_sender.cpp` 中添加新的协议发送方法
 2. 在 `hand_control.hpp` 中定义新的协议枚举
 3. 更新节点参数以支持新协议
+4. 在 `hand_control_node.cpp` 中调整数据处理逻辑
 
 ## 许可证
 
